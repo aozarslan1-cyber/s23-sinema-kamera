@@ -1,1 +1,85 @@
 
+name: S23 Sinema APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Projeyi Hazirla ve APK Derle
+        run: |
+          yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          mkdir -p app/src/main/java/com/s23/sinemakamera
+          MAIN_FILE=$(find . -maxdepth 1 -iname "*mainactivity*" | head -n 1)
+          if [ -z "$MAIN_FILE" ] || [ $(wc -c < "$MAIN_FILE") -lt 100 ]; then
+            echo "HATA: MainActivity.kt dosyasi bos! Lutfen MainActivity.kt icine kamera kodunu yapistirin."
+            exit 1
+          fi
+          cp "$MAIN_FILE" app/src/main/java/com/s23/sinemakamera/MainActivity.kt
+          echo 'pluginManagement {' > settings.gradle
+          echo '  repositories { google(); mavenCentral(); gradlePluginPortal() }' >> settings.gradle
+          echo '}' >> settings.gradle
+          echo 'dependencyResolutionManagement {' >> settings.gradle
+          echo '  repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)' >> settings.gradle
+          echo '  repositories { google(); mavenCentral() }' >> settings.gradle
+          echo '}' >> settings.gradle
+          echo 'rootProject.name = "S23Sinema"' >> settings.gradle
+          echo 'include(":app")' >> settings.gradle
+          echo 'org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8' > gradle.properties
+          echo 'android.useAndroidX=true' >> gradle.properties
+          echo 'plugins {' > app/build.gradle
+          echo '  id "com.android.application" version "8.5.2"' >> app/build.gradle
+          echo '  id "org.jetbrains.kotlin.android" version "1.9.24"' >> app/build.gradle
+          echo '}' >> app/build.gradle
+          echo 'android {' >> app/build.gradle
+          echo '  namespace "com.s23.sinemakamera"' >> app/build.gradle
+          echo '  compileSdk 34' >> app/build.gradle
+          echo '  defaultConfig { applicationId "com.s23.sinemakamera"; minSdk 33; targetSdk 34; versionCode 1; versionName "1.0" }' >> app/build.gradle
+          echo '  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }' >> app/build.gradle
+          echo '  kotlinOptions { jvmTarget = "17" }' >> app/build.gradle
+          echo '}' >> app/build.gradle
+          echo '<?xml version="1.0" encoding="utf-8"?>' > app/src/main/AndroidManifest.xml
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android">' >> app/src/main/AndroidManifest.xml
+          echo '  <uses-permission android:name="android.permission.CAMERA"/>' >> app/src/main/AndroidManifest.xml
+          echo '  <uses-permission android:name="android.permission.RECORD_AUDIO"/>' >> app/src/main/AndroidManifest.xml
+          echo '  <uses-feature android:name="android.hardware.camera" android:required="true"/>' >> app/src/main/AndroidManifest.xml
+          echo '  <application android:label="S23 Sinema" android:icon="@android:drawable/ic_menu_camera" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">' >> app/src/main/AndroidManifest.xml
+          echo '    <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden">' >> app/src/main/AndroidManifest.xml
+          echo '      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>' >> app/src/main/AndroidManifest.xml
+          echo '    </activity>' >> app/build.gradle_tmp && rm -f app/build.gradle_tmp
+          echo '    </activity>' >> app/src/main/AndroidManifest.xml
+          echo '  </application>' >> app/src/main/AndroidManifest.xml
+          echo '</manifest>' >> app/src/main/AndroidManifest.xml
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk S23-SinemaKamera.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S23-SinemaKamera-APK
+          path: S23-SinemaKamera.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: S23 Sinema Kamera APK (${{ github.run_number }})
+          files: S23-SinemaKamera.apk
